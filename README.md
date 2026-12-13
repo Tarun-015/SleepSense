@@ -1,178 +1,70 @@
+# SleepSense: EEG Sleep-Stage Classification
 
-# 💤 SleepSense — Sleep Health Analysis & Prediction
+Classifies 30-second EEG epochs into the five AASM sleep stages (**W, N1, N2, N3, REM**) from raw polysomnography recordings, and serves the model through a Streamlit app for exploring signals, predictions and feature importance.
 
-An interactive Machine Learning application that explores sleep health patterns, analyzes lifestyle-related factors, and predicts sleep-related outcomes using data-driven models.
-
-SleepSense combines exploratory data analysis, feature engineering, machine learning, and interactive visualization to make sleep-related insights easier to understand.
-
----
-
-## 🚀 Project Overview
-
-SleepSense is an end-to-end Data Science project focused on understanding sleep patterns and identifying relationships between lifestyle characteristics and sleep health.
-
-The project involves:
-- Exploratory Data Analysis (EDA)
-- Data preprocessing and feature engineering
-- Machine Learning model development
-- Model comparison and performance evaluation
-- Interactive visualization through Streamlit
-- Prediction outputs and analytical insights
+**Result on a fully held-out person (both nights unseen in training):** macro-F1 **0.73**, Cohen's κ **0.79**, balanced accuracy **0.76** (Baseline SVM).
 
 ---
 
-## 🎯 Key Features
+## Data
 
-- **Exploratory Data Analysis:** Investigating sleep patterns and relevant lifestyle variables.
-- **Feature Engineering:** Developing meaningful features for machine learning.
-- **Machine Learning:** Implementing and evaluating predictive models.
-- **Model Comparison:** Comparing model performance using evaluation results.
-- **Interactive Dashboard:** Exploring sleep-related insights through a Streamlit interface.
-- **Prediction Analysis:** Viewing model-generated predictions and outputs.
+- **Sleep-EDF Expanded, Sleep Cassette** (PhysioNet): six overnight recordings from three people (`SC4001/4002`, `SC4011/4012`, `SC4021/4022`; the last digit is the night).
+- Channels: **EEG Fpz-Cz** and **EEG Pz-Oz**, band-pass filtered at 0.3–35 Hz (FIR, MNE).
+- 16,688 labelled 30-s epochs. Class balance: W 68%, N2 17%, REM 6%, N3 6%, N1 4%.
 
----
+## Pipeline
 
-## 🛠️ Tech Stack
-
-| Category | Technologies |
-|---|---|
-| Programming | Python |
-| Data Manipulation | Pandas, NumPy |
-| Data Visualization | Matplotlib, Seaborn |
-| Machine Learning | Scikit-learn |
-| Web Application | Streamlit |
-| Data Storage | CSV |
-| Development | Jupyter Notebook, VS Code |
-| Version Control | Git, GitHub |
-
----
-
-## 📂 Project Structure
-
-```text
-SleepSense/
-│
-├── assets/                  # Application assets
-├── data/                    # Dataset files
-├── features/                # Engineered features
-├── final output/            # Final predictions and results
-├── models/                  # Trained ML models
-├── model_comparison/        # Model evaluation and comparison
-├── notebook/                # EDA and experimentation
-├── pages/                   # Streamlit application pages
-├── utils/                   # Reusable utility functions
-│
-├── app.py                   # Main Streamlit application
-├── requirements.txt         # Project dependencies
-├── README.md                # Project documentation
-└── SleepSense_Project_Documentation.docx
+```
+EDF + hypnogram ──► channel selection + 0.3–35 Hz FIR ──► 30-s epochs
+      ──► features per channel (32 total)
+            • time domain: mean, std, RMS, Hjorth activity / mobility / complexity
+            • frequency domain (Welch PSD): absolute and relative power in
+              delta 0.5–4, theta 4–8, alpha 8–13, sigma 11–16, beta 13–30 Hz
+      ──► StandardScaler ──► SVM (RBF, class-balanced) / Random Forest
+      ──► GroupKFold by recording for tuning ──► final test on held-out person
 ```
 
----
+Code: `utils/preprocessing.py` (EDF loading, filtering, epoching), `utils/feature_extraction.py`, `utils/prediction.py`. The notebooks in `notebook/` go from a single-recording baseline (01) to multi-recording analysis (02), model comparison (03) and tuning with a held-out test (05).
 
-## ⚙️ Installation & Setup
+## Results: held-out person `SC4021` + `SC4022`
 
-### 1. Clone the repository
+| Model | Accuracy | Balanced acc. | Macro-F1 | Cohen's κ |
+|---|---|---|---|---|
+| **Baseline SVM** | 0.889 | **0.761** | **0.727** | 0.787 |
+| Tuned SVM | 0.903 | 0.719 | 0.715 | **0.808** |
+| Random Forest | 0.901 | 0.685 | 0.690 | 0.800 |
+
+Per-stage F1 (Baseline SVM): W 0.97 · N2 0.87 · N3 0.77 · REM 0.75 · **N1 0.28**
+
+Most informative features (permutation importance): Pz-Oz Hjorth mobility, Fpz-Cz Hjorth complexity, Pz-Oz delta power, Pz-Oz relative beta power.
+
+## Limitations (read before citing the numbers)
+
+- **Accuracy is inflated by Wake.** 68% of epochs are W because full cassette recordings include long periods of wakefulness before and after sleep. Macro-F1 and κ are the honest metrics. The usual fix, trimming Wake to 30 minutes either side of sleep, is not applied yet.
+- **N1 is weak (F1 0.28).** This is expected for N1 without temporal context; it is the main thing to fix.
+- **Three people.** The test set is one person, so the figures have wide uncertainty and do not support claims about generalisation.
+- **Tuning CV groups by recording, not by person.** Two nights of the same person can sit on both sides of a tuning fold. The final test is not affected, because both nights of person 02 are held out.
+
+## Next steps
+
+1. Trim Wake and group all CV by person; rerun on the full 153-recording cassette set.
+2. Add context features from neighbouring epochs, or an HMM/CRF smoother over the stage sequence, to target N1 and REM transitions.
+3. Compare against a 1-D CNN on raw epochs (DeepSleepNet-style) as a learned-feature baseline.
+
+## Run
 
 ```bash
-git clone https://github.com/Tarun-015/SleepSense.git
-cd SleepSense
-```
-
-### 2. Create a virtual environment
-
-```bash
-python -m venv venv
-```
-
-### 3. Activate the environment
-
-**Windows:**
-
-```powershell
-venv\Scripts\activate
-```
-
-**Mac/Linux:**
-
-```bash
-source venv/bin/activate
-```
-
-### 4. Install dependencies
-
-```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-### 5. Run the application
-
-```bash
 streamlit run app.py
 ```
 
----
+App pages: **EEG Explorer** · **Sleep Prediction** · **Model Performance** · **Feature Analysis**.
 
-## 📊 Machine Learning Workflow
+## Stack
 
-The project follows an end-to-end machine learning workflow:
+Python · MNE · pyEDFlib · SciPy (Welch PSD) · scikit-learn · pandas · Streamlit · Matplotlib / Seaborn
 
-1. Data collection and exploration
-2. Data cleaning and preprocessing
-3. Exploratory data analysis
-4. Feature engineering
-5. Model development and training
-6. Model comparison and evaluation
-7. Prediction generation
-8. Streamlit application integration
+## Reference
 
----
-
-## 📈 Results & Evaluation
-
-The repository includes:
-- Feature importance analysis
-- Final test predictions
-- Model comparison results
-- Stage-wise model comparison
-- Participant-level prediction comparisons
-
-Refer to the `final output/` and `model_comparison/` directories for the available evaluation artifacts.
-
----
-
-## 🖥️ Application
-
-The project includes an interactive Streamlit application for exploring the SleepSense workflow and its analytical outputs.
-
-To launch:
-
-```bash
-streamlit run app.py
-```
-
----
-
-## 🔮 Future Scope
-
-- Experiment with additional machine learning algorithms.
-- Improve model generalization and prediction performance.
-- Incorporate larger and more diverse datasets.
-- Develop more advanced interactive visualizations.
-- Explore explainable AI techniques for understanding model predictions.
-- Deploy the application for wider accessibility.
-
----
-
-## 👨‍💻 Author
-
-**Tarun Chaudhary**
-
-Data Science Student | Machine Learning | Analytics
-
-- GitHub: [Tarun-015](https://github.com/Tarun-015)
-- Project: [SleepSense](https://github.com/Tarun-015/SleepSense)
-
----
-
-⭐ If you find this project interesting, consider starring the repository!
+Kemp B. et al., *Analysis of a sleep-dependent neuronal feedback loop: the slow-wave microcontinuity of the EEG*, IEEE TBME 47(9), 2000. Data: PhysioNet Sleep-EDF Expanded.
