@@ -1,0 +1,3 @@
+-r requirements.txt
+pytest>=8
+pyedflib>=0.1.38     # writes synthetic EDF recordings for the tests

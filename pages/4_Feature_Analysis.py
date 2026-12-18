@@ -1,5 +1,6 @@
 
 import streamlit as st
+from pathlib import Path
 import pandas as pd
 import matplotlib.pyplot as plt
 
@@ -123,14 +124,14 @@ tab1, tab2 = st.tabs([
 with tab1:
     st.dataframe(
         time_features,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
 with tab2:
     st.dataframe(
         frequency_features,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 
@@ -149,59 +150,15 @@ A larger decrease indicates that the model relies more heavily on
 that feature for its predictions.
 """)
 
-importance_df = pd.DataFrame({
-    "Feature": [
-        "EEG Pz-Oz_hjorth_mobility",
-        "EEG Fpz-Cz_hjorth_complexity",
-        "EEG Pz-Oz_delta_power",
-        "EEG Pz-Oz_beta_relative_power",
-        "EEG Pz-Oz_delta_relative_power",
-        "EEG Pz-Oz_alpha_relative_power",
-        "EEG Fpz-Cz_theta_relative_power",
-        "EEG Fpz-Cz_sigma_relative_power",
-        "EEG Pz-Oz_beta_power",
-        "EEG Fpz-Cz_delta_relative_power",
-        "EEG Pz-Oz_sigma_relative_power",
-        "EEG Pz-Oz_theta_power",
-        "EEG Pz-Oz_sigma_power",
-        "EEG Pz-Oz_alpha_power",
-        "EEG Fpz-Cz_hjorth_mobility"
-    ],
-    "Importance": [
-        0.12133,
-        0.07618,
-        0.06719,
-        0.05902,
-        0.05548,
-        0.04210,
-        0.04149,
-        0.04128,
-        0.04070,
-        0.03210,
-        0.03170,
-        0.02703,
-        0.02580,
-        0.02382,
-        0.02183
-    ],
-    "Std": [
-        0.00752,
-        0.00478,
-        0.00559,
-        0.00671,
-        0.00772,
-        0.00552,
-        0.00156,
-        0.00365,
-        0.00680,
-        0.00225,
-        0.00412,
-        0.00636,
-        0.00258,
-        0.00332,
-        0.00266
-    ]
-})
+importance_df = (
+    pd.read_csv(
+        Path(__file__).resolve().parent.parent / "final output" / "feature_importance.csv"
+    )
+    .rename(columns={"Importance Mean": "Importance", "Importance Std": "Std"})
+    .sort_values("Importance", ascending=False)
+    .head(15)
+    .reset_index(drop=True)
+)
 
 importance_df["Channel"] = importance_df["Feature"].str.extract(
     r"(EEG [^_]+)"
@@ -265,7 +222,7 @@ st.dataframe(
         "Importance": "{:.5f}",
         "Std": "{:.5f}"
     }),
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 
@@ -303,7 +260,7 @@ st.dataframe(
         "Mean Importance": "{:.5f}",
         "Total Importance": "{:.5f}"
     }),
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 
@@ -327,7 +284,7 @@ st.dataframe(
         "Mean Importance": "{:.5f}",
         "Total Importance": "{:.5f}"
     }),
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 

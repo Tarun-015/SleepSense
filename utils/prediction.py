@@ -1,15 +1,24 @@
 
+from functools import lru_cache
+from pathlib import Path
+
 import joblib
 import pandas as pd
-from pathlib import Path
 
 from utils.feature_extraction import extract_recording_features
 
 
-MODEL_PATH = Path("models/sleepsense_final_model.pkl")
+# Resolved from this file, so the app works whatever folder it is started from.
+MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "sleepsense_final_model.pkl"
 
 
+@lru_cache(maxsize=1)
 def load_model():
+    """Load the trained model once per process.
+
+    The model was saved with scikit-learn 1.6.1; requirements.txt pins that
+    version because other versions warn that predictions may be invalid.
+    """
 
     if not MODEL_PATH.exists():
         raise FileNotFoundError(

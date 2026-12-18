@@ -3,6 +3,25 @@ import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
 import numpy as np
+from pathlib import Path
+
+from sklearn.metrics import confusion_matrix as sk_confusion_matrix
+
+RESULTS = Path(__file__).resolve().parent.parent / "final output"
+STAGES = ["W", "N1", "N2", "N3", "REM"]
+
+
+@st.cache_data
+def load_results():
+    comparison = pd.read_csv(RESULTS / "model_comparison.csv").rename(
+        columns={"Cohen Kappa": "Cohen's Kappa"}
+    )
+    stage_wise = pd.read_csv(RESULTS / "stage_wise_comparison.csv")
+    predictions = pd.read_csv(RESULTS / "final_test_predictions.csv")
+    return comparison, stage_wise, predictions
+
+
+comparison_df, stage_wise_df, predictions_df = load_results()
 
 st.set_page_config(
     page_title="Model Performance | SleepSense",
@@ -44,23 +63,26 @@ st.divider()
 st.subheader("Evaluation Methodology")
 
 st.markdown("""
-The final model comparison uses a participant-level development/test split.
-Four participants were used for model development, while two participants
-were held out for final evaluation.
+The final comparison holds out one whole person: neither of their two
+nights is used in training or tuning.
 
-- Development participants: SC4001, SC4002, SC4011, SC4012
-- Held-out test participants: SC4021, SC4022
+| | Recordings | People |
+|---|---|---|
+| Development (training and tuning) | SC4001, SC4002, SC4011, SC4012 | 2 |
+| Held-out test | SC4021, SC4022 | 1 |
+
+- Each person has two recordings (nights); the last digit of the ID is the night.
 - Evaluation: subject-independent held-out test
 - Primary metrics: Macro F1 and Balanced Accuracy
 """)
 
 c1, c2, c3 = st.columns(3)
-c1.metric("Development Participants", "4")
-c2.metric("Held-out Participants", "2")
-c3.metric("Held-out Epochs", "5,559")
+c1.metric("Development", "4 recordings · 2 people")
+c2.metric("Held-out test", "2 recordings · 1 person")
+c3.metric("Held-out Epochs", f"{len(predictions_df):,}")
 
 st.warning(
-    "The held-out test set contains only two participants. "
+    "The held-out test set is one person (two nights). "
     "These results are preliminary and should not be interpreted "
     "as evidence of clinical or population-wide generalization."
 )
@@ -71,34 +93,6 @@ st.divider()
 # ---------------- OVERALL COMPARISON ----------------
 
 st.subheader("Overall Model Comparison")
-
-comparison_df = pd.DataFrame({
-    "Model": [
-        "Baseline SVM",
-        "Tuned SVM",
-        "Random Forest"
-    ],
-    "Accuracy": [
-        0.8894,
-        0.9032,
-        0.9007
-    ],
-    "Balanced Accuracy": [
-        0.7609,
-        0.7195,
-        0.6854
-    ],
-    "Macro F1": [
-        0.7272,
-        0.7153,
-        0.6897
-    ],
-    "Cohen's Kappa": [
-        0.7870,
-        0.8084,
-        0.8002
-    ]
-})
 
 display_df = comparison_df.copy()
 
@@ -116,12 +110,13 @@ for col in metric_columns:
 
 st.dataframe(
     display_df,
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 
 st.caption(
-    "All three models were evaluated on the same held-out participants."
+    "All three models were evaluated on the same held-out recordings. "
+    "Source: final output/model_comparison.csv."
 )
 
 
@@ -131,10 +126,12 @@ st.subheader("Selected Model: Baseline SVM")
 
 metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
 
-metric_col1.metric("Accuracy", "88.94%")
-metric_col2.metric("Balanced Accuracy", "76.09%")
-metric_col3.metric("Macro F1", "72.72%")
-metric_col4.metric("Cohen's Kappa", "0.7870")
+selected = comparison_df.set_index("Model").loc["Baseline SVM"]
+
+metric_col1.metric("Accuracy", f"{selected['Accuracy']:.2%}")
+metric_col2.metric("Balanced Accuracy", f"{selected['Balanced Accuracy']:.2%}")
+metric_col3.metric("Macro F1", f"{selected['Macro F1']:.2%}")
+metric_col4.metric("Cohen's Kappa", f"{selected["Cohen's Kappa"]:.4f}")
 
 st.info(
     "Baseline SVM is retained as the current preferred model because "
@@ -177,12 +174,11 @@ plt.close(fig)
 st.divider()
 st.subheader("Sleep-Stage Classification Performance")
 
-stage_f1 = pd.DataFrame({
-    "Sleep Stage": ["W", "N1", "N2", "N3", "REM"],
-    "Baseline SVM": [0.9680, 0.2773, 0.8663, 0.7736, 0.7506],
-    "Tuned SVM": [0.9795, 0.2686, 0.8556, 0.6824, 0.7906],
-    "Random Forest": [0.9747, 0.2016, 0.8511, 0.6667, 0.7546]
-})
+stage_f1 = (
+    stage_wise_df.pivot(index="Sleep Stage", columns="Model", values="F1 Score")
+    .reindex(STAGES)
+    .reset_index()
+)
 
 st.markdown(
     "Macro-level metrics can hide differences between individual "
@@ -233,7 +229,7 @@ st.dataframe(
         "Tuned SVM": "{:.4f}",
         "Random Forest": "{:.4f}"
     }),
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 
@@ -244,60 +240,61 @@ st.warning(
 )
 
 
-# ---------------- TUNED SVM CONFUSION MATRIX ----------------
+# ---------------- CONFUSION MATRICES ----------------
+
+def plot_confusion_matrix(matrix, title):
+    fig, ax = plt.subplots(figsize=(8, 6))
+    image = ax.imshow(matrix, interpolation="nearest")
+    ax.set_title(title)
+    ax.set_xlabel("Predicted Stage")
+    ax.set_ylabel("Actual Stage")
+    ax.set_xticks(np.arange(len(STAGES)))
+    ax.set_yticks(np.arange(len(STAGES)))
+    ax.set_xticklabels(STAGES)
+    ax.set_yticklabels(STAGES)
+    threshold = matrix.max() / 2
+    for i in range(matrix.shape[0]):
+        for j in range(matrix.shape[1]):
+            ax.text(j, i, str(matrix[i, j]), ha="center", va="center",
+                    color="white" if matrix[i, j] > threshold else "black")
+    fig.colorbar(image, ax=ax, label="Number of Epochs")
+    fig.tight_layout()
+    st.pyplot(fig)
+    plt.close(fig)
+
 
 st.divider()
-st.subheader("Tuned SVM Confusion Matrix")
+st.subheader("Baseline SVM Confusion Matrix")
 
 st.caption(
-    "This confusion matrix belongs to the tuned SVM evaluation only. "
-    "Rows represent actual labels and columns represent predicted labels."
+    "The model used by the Sleep Prediction page, on the held-out person. "
+    "Rows are actual stages, columns are predicted stages. "
+    "Computed from final output/final_test_predictions.csv."
 )
 
-confusion_matrix = np.array([
-    [3675, 87, 13, 0, 3],
-    [34, 65, 86, 0, 93],
-    [2, 35, 847, 36, 27],
-    [8, 3, 73, 130, 0],
-    [7, 16, 14, 1, 304]
-])
-
-labels = ["W", "N1", "N2", "N3", "REM"]
-
-fig, ax = plt.subplots(figsize=(8, 6))
-
-image = ax.imshow(
-    confusion_matrix,
-    interpolation="nearest"
+plot_confusion_matrix(
+    sk_confusion_matrix(
+        predictions_df["actual_stage"], predictions_df["predicted_stage"], labels=STAGES
+    ),
+    "Baseline SVM: Confusion Matrix",
 )
 
-ax.set_title("Tuned SVM: Confusion Matrix")
-ax.set_xlabel("Predicted Stage")
-ax.set_ylabel("Actual Stage")
-
-ax.set_xticks(np.arange(len(labels)))
-ax.set_yticks(np.arange(len(labels)))
-ax.set_xticklabels(labels)
-ax.set_yticklabels(labels)
-
-threshold = confusion_matrix.max() / 2
-
-for i in range(confusion_matrix.shape[0]):
-    for j in range(confusion_matrix.shape[1]):
-        ax.text(
-            j,
-            i,
-            str(confusion_matrix[i, j]),
-            ha="center",
-            va="center",
-            color="white" if confusion_matrix[i, j] > threshold else "black"
-        )
-
-fig.colorbar(image, ax=ax, label="Number of Epochs")
-fig.tight_layout()
-
-st.pyplot(fig)
-plt.close(fig)
+with st.expander("Tuned SVM confusion matrix (for comparison)"):
+    st.caption(
+        "From the tuning notebook (05_Model_Optimization). Its per-epoch "
+        "predictions are not saved in the repository, so these counts are "
+        "recorded here rather than recomputed."
+    )
+    plot_confusion_matrix(
+        np.array([
+            [3675, 87, 13, 0, 3],
+            [34, 65, 86, 0, 93],
+            [2, 35, 847, 36, 27],
+            [8, 3, 73, 130, 0],
+            [7, 16, 14, 1, 304],
+        ]),
+        "Tuned SVM: Confusion Matrix",
+    )
 
 
 # ---------------- INTERPRETATION ----------------
