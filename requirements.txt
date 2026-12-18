@@ -1,10 +1,12 @@
-streamlit
-pandas
-numpy
-scipy
-scikit-learn
-mne
-matplotlib
-seaborn
-joblib
-pyedflib
+streamlit>=1.50
+pandas>=2.2
+numpy>=2.0           # np.trapezoid
+scipy>=1.11
+# The trained models in models/ were saved with scikit-learn 1.6.1. Other
+# versions warn that predictions may be invalid, and random_forest_model.pkl
+# fails to load at all. Change this only together with retraining the models.
+scikit-learn==1.6.1
+mne>=1.6
+matplotlib>=3.8
+seaborn>=0.13        # used by the notebooks
+joblib>=1.3
