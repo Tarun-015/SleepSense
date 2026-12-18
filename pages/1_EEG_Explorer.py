@@ -337,7 +337,7 @@ st.dataframe(
         "Absolute Power (V²)": "{:.3e}",
         "Relative Power (%)": "{:.2f}"
     }),
-    use_container_width=True,
+    width="stretch",
     hide_index=True
 )
 

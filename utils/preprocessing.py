@@ -8,6 +8,12 @@ EXPECTED_CHANNELS = [
     "EEG Pz-Oz"
 ]
 
+# Sleep-EDF EEG is sampled at 100 Hz and the model was trained on it.
+# Hjorth mobility/complexity are computed per sample, so a recording at
+# another rate would give systematically different features and silently
+# wrong predictions; such recordings are resampled first.
+TARGET_SFREQ = 100.0
+
 
 def load_edf(file_path):
 
@@ -39,12 +45,21 @@ def prepare_eeg(raw):
         EXPECTED_CHANNELS
     )
 
+    if eeg_raw.info["sfreq"] < 2 * 35.0:
+        raise ValueError(
+            f"Sampling rate {eeg_raw.info['sfreq']:g} Hz is too low: "
+            "at least 70 Hz is needed for the 0.3-35 Hz filter."
+        )
+
     eeg_raw.filter(
         l_freq=0.3,
         h_freq=35.0,
         method="fir",
         verbose="ERROR"
     )
+
+    if eeg_raw.info["sfreq"] != TARGET_SFREQ:
+        eeg_raw.resample(TARGET_SFREQ, verbose="ERROR")
 
     return eeg_raw
 

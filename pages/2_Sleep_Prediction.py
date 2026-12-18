@@ -69,6 +69,13 @@ if uploaded_file is None:
     st.info("Upload a PSG EDF file to generate sleep-stage predictions.")
     st.stop()
 
+# Results belong to one file: drop them when a different file is uploaded,
+# so the previous recording's predictions are never shown under a new one.
+if st.session_state.get("prediction_file_id") != uploaded_file.file_id:
+    for key in ("sleep_predictions", "sleep_features", "prediction_metadata"):
+        st.session_state.pop(key, None)
+    st.session_state["prediction_file_id"] = uploaded_file.file_id
+
 # ---------------- PROCESS RECORDING ----------------
 
 if st.button("Generate Sleep Predictions", type="primary"):
@@ -89,7 +96,9 @@ if st.button("Generate Sleep Predictions", type="primary"):
             # Load recording
             raw = load_edf(temp_path)
 
-            # Select expected EEG channels and filter
+            original_sfreq = raw.info["sfreq"]
+
+            # Select expected EEG channels, filter, resample to 100 Hz
             eeg_raw = prepare_eeg(raw)
 
             # Create consecutive 30-second epochs
@@ -112,6 +121,7 @@ if st.button("Generate Sleep Predictions", type="primary"):
             st.session_state["prediction_metadata"] = {
                 "channels": channel_names,
                 "sfreq": sfreq,
+                "original_sfreq": original_sfreq,
                 "epochs": len(epochs),
                 "duration_minutes": len(epochs) * 30 / 60
             }
@@ -144,6 +154,12 @@ if "sleep_predictions" in st.session_state:
     st.caption(
         "Channels: " + ", ".join(metadata["channels"])
     )
+
+    if metadata["original_sfreq"] != metadata["sfreq"]:
+        st.info(
+            f"The recording was sampled at {metadata['original_sfreq']:g} Hz and "
+            f"was resampled to {metadata['sfreq']:g} Hz, the rate the model was trained on."
+        )
 
     st.divider()
 
@@ -243,7 +259,7 @@ if "sleep_predictions" in st.session_state:
 
     st.dataframe(
         results,
-        use_container_width=True,
+        width="stretch",
         hide_index=True
     )
 

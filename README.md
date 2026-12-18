@@ -1,5 +1,7 @@
 # SleepSense: EEG Sleep-Stage Classification
 
+[![CI](https://github.com/Tarun-015/SleepSense/actions/workflows/ci.yml/badge.svg)](https://github.com/Tarun-015/SleepSense/actions/workflows/ci.yml)
+
 Classifies 30-second EEG epochs into the five AASM sleep stages (**W, N1, N2, N3, REM**) from raw polysomnography recordings, and serves the model through a Streamlit app for exploring signals, predictions and feature importance.
 
 **Result on a fully held-out person (both nights unseen in training):** macro-F1 **0.73**, Cohen's κ **0.79**, balanced accuracy **0.76** (Baseline SVM).
@@ -24,7 +26,9 @@ EDF + hypnogram ──► channel selection + 0.3–35 Hz FIR ──► 30-s epo
       ──► GroupKFold by recording for tuning ──► final test on held-out person
 ```
 
-Code: `utils/preprocessing.py` (EDF loading, filtering, epoching), `utils/feature_extraction.py`, `utils/prediction.py`. The notebooks in `notebook/` go from a single-recording baseline (01) to multi-recording analysis (02), model comparison (03) and tuning with a held-out test (05).
+Code: `utils/preprocessing.py` (EDF loading, filtering, epoching), `utils/feature_extraction.py`, `utils/prediction.py`. The notebooks in `notebook/` go from a single-recording baseline (01) to multi-recording analysis (02), model comparison (03) and tuning with a held-out test (05). They were run on Google Colab, so their file paths point to `/content/...`; adjust these to run them locally.
+
+Recordings at a sampling rate other than 100 Hz are resampled to 100 Hz after filtering. The model was trained on 100 Hz Sleep-EDF data, and Hjorth features are computed per sample, so skipping this step would silently change the features.
 
 ## Results: held-out person `SC4021` + `SC4022`
 
@@ -53,17 +57,30 @@ Most informative features (permutation importance): Pz-Oz Hjorth mobility, Fpz-C
 
 ## Run
 
+Python 3.11–3.13.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-App pages: **EEG Explorer** · **Sleep Prediction** · **Model Performance** · **Feature Analysis**.
+App pages: **EEG Explorer** · **Sleep Prediction** · **Model Performance** · **Feature Analysis**. Upload a Sleep-EDF PSG file (for example `SC4001E0-PSG.edf` from [PhysioNet](https://physionet.org/content/sleep-edfx/1.0.0/)) on the first two pages. The Model Performance and Feature Analysis pages read their numbers from `final output/`.
+
+**scikit-learn is pinned to 1.6.1** because the models in `models/` were saved with it. Other versions warn that predictions may be invalid, and `random_forest_model.pkl` does not load at all. To upgrade scikit-learn, retrain and re-save the models with the new version.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+The tests check that the model loads with no version warnings, run the full pipeline (EDF → filter → resample → epochs → 32 features → prediction) on synthetic recordings, check error messages for missing channels and too-short files, render every app page, and recompute the held-out macro-F1 and κ from `final output/final_test_predictions.csv` to confirm they match the reported table. GitHub Actions runs them on Python 3.11, 3.12 and 3.13 for every push and pull request.
 
 ## Stack
 
-Python · MNE · pyEDFlib · SciPy (Welch PSD) · scikit-learn · pandas · Streamlit · Matplotlib / Seaborn
+Python · MNE · SciPy (Welch PSD) · scikit-learn · pandas · Streamlit · Matplotlib / Seaborn · pytest + pyEDFlib (tests) · GitHub Actions
 
 ## Reference
 
