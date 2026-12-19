@@ -131,7 +131,8 @@ selected = comparison_df.set_index("Model").loc["Baseline SVM"]
 metric_col1.metric("Accuracy", f"{selected['Accuracy']:.2%}")
 metric_col2.metric("Balanced Accuracy", f"{selected['Balanced Accuracy']:.2%}")
 metric_col3.metric("Macro F1", f"{selected['Macro F1']:.2%}")
-metric_col4.metric("Cohen's Kappa", f"{selected["Cohen's Kappa"]:.4f}")
+kappa = selected["Cohen's Kappa"]
+metric_col4.metric("Cohen's Kappa", f"{kappa:.4f}")
 
 st.info(
     "Baseline SVM is retained as the current preferred model because "
